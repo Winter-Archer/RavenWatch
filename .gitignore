@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+*.deb
+*.asc
+SHA256SUMS
+realtime_guard

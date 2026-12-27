@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=RavenWatch System Tray
+Comment=Background status indicator for RavenWatch Security Suite
+Exec=/usr/bin/python3 /opt/ravenwatch/tray.py
+Icon=org.ravenwatch.antivirus
+Terminal=false
+X-GNOME-Autostart-enabled=true

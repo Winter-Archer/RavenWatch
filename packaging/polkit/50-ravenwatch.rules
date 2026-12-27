@@ -1,0 +1,8 @@
+polkit.addRule(function(action, subject) {
+    if (action.id == "com.ravenwatch.gui.run" &&
+        subject.active &&
+        subject.local &&
+        (subject.isInGroup("sudo") || subject.isInGroup("adm") || subject.isInGroup("wheel"))) {
+        return polkit.Result.YES;
+    }
+});

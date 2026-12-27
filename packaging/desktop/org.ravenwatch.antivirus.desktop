@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Name=RavenWatch Security Center
+GenericName=Endpoint Security & IPS
+Comment=Manage Endpoint AV, Kernel Pre-Execution Guard, and Network IPS
+Exec=/opt/ravenwatch/launch_gui.sh
+Icon=org.ravenwatch.antivirus
+Terminal=false
+Type=Application
+Categories=System;Security;
+StartupNotify=true
+StartupWMClass=org.ravenwatch.antivirus

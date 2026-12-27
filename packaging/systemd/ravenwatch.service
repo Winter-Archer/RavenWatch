@@ -1,0 +1,13 @@
+[Unit]
+Description=RavenWatch Unified Endpoint Security & IPS Suite
+After=network.target suricata.service clamav-daemon.service nftables.service
+Wants=suricata.service clamav-daemon.service
+[Service]
+Type=simple
+RuntimeDirectory=ravenwatch
+WorkingDirectory=/opt/ravenwatch
+ExecStart=/usr/bin/python3 /opt/ravenwatch/daemon.py
+Restart=on-failure
+RestartSec=3
+[Install]
+WantedBy=multi-user.target

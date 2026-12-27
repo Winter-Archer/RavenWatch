@@ -1,0 +1,20 @@
+table inet ravenwatch {
+set blacklist_v4 {
+type ipv4_addr
+flags timeout
+}
+set blacklist_v6 {
+type ipv6_addr
+flags timeout
+}
+chain input {
+type filter hook input priority -10; policy accept;
+ip saddr @blacklist_v4 drop
+ip6 saddr @blacklist_v6 drop
+}
+chain output {
+type filter hook output priority -10; policy accept;
+ip daddr @blacklist_v4 reject with icmpx type admin-prohibited
+ip6 daddr @blacklist_v6 reject with icmpx type admin-prohibited
+}
+}
