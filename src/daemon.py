@@ -18,6 +18,7 @@ from core.attribution import (
 from core.threat_intel import sync_feeds
 from core.integrity import append_chained_alert, set_immutability
 from core.fim import fim_monitor_loop
+from updater import SignatureUpdater
 
 EVE_LOG = "/var/log/suricata/eve.json"
 FILESTORE_DIR = "/var/log/suricata/filestore"
@@ -65,6 +66,8 @@ class SecurityWatchHandler(FileSystemEventHandler):
             return
         base = os.path.basename(path)
         if base.endswith((".crdownload", ".part", ".tmp", ".swp")):
+            return
+        if os.path.dirname(path) == "/tmp" and base.startswith("runc-process") and base[12:].isdigit():
             return
         SCAN_POOL.submit(self._worker, path, base)
 
@@ -169,9 +172,35 @@ def supervise_realtime_guard():
             proc.wait()
         time.sleep(3)
 
+def session_definition_check():
+    """Runs once per boot/session to ensure latest YARA and ClamAV definitions."""
+    stamp_dir = "/run/ravenwatch"
+    stamp_file = os.path.join(stamp_dir, "defs_checked.stamp")
+    try:
+        os.makedirs(stamp_dir, exist_ok=True)
+        if os.path.exists(stamp_file):
+            return
+        time.sleep(15)  # Allow network & clamd to settle after boot
+        updater = SignatureUpdater()
+        y_ok, y_msg = updater.update_yara_rules()
+        c_ok, c_msg = updater.update_clamav_db()
+        print(f"[INFO] Session definition check -> YARA: {y_msg} | ClamAV: {c_msg}", flush=True)
+        if y_ok or c_ok:
+            try:
+                import core.attribution as attr
+                if hasattr(attr, "_ENGINE") and attr._ENGINE is not None:
+                    attr._ENGINE.reload_signatures()
+            except Exception:
+                pass
+        with open(stamp_file, "w") as sf:
+            sf.write(time.strftime("%Y-%m-%d %H:%M:%S\n"))
+    except Exception as exc:
+        print(f"[WARN] Session definition check error: {exc}", flush=True)
+
 if __name__ == "__main__":
     set_immutability(True)
     threading.Thread(target=sync_feeds, daemon=True).start()
+    threading.Thread(target=session_definition_check, daemon=True).start()
     threading.Thread(target=supervise_realtime_guard, daemon=True).start()
     threading.Thread(target=fim_monitor_loop, daemon=True).start()
     start_folder_watcher()

@@ -10,6 +10,8 @@ _LOG_LOCK = threading.Lock()
 IMMUTABLE_TARGETS = [
     "/opt/ravenwatch/daemon.py",
     "/opt/ravenwatch/gui.py",
+    "/opt/ravenwatch/tray.py",
+    "/opt/ravenwatch/updater.py",
     "/opt/ravenwatch/realtime_guard",
     "/opt/ravenwatch/rules.yar",
     "/opt/ravenwatch/core/engine.py",

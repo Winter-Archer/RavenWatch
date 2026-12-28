@@ -1,3 +1,4 @@
+import threading
 import os
 import pwd
 import json
@@ -23,11 +24,12 @@ PROTECTED_SYSTEM_PREFIXES = (
 class RavenWatchEngine:
     def __init__(self):
         os.makedirs(QUARANTINE_DIR, exist_ok=True)
-        os.chmod(QUARANTINE_DIR, 0o700)
+        os.chmod(QUARANTINE_DIR, 0o751)
         if not os.path.exists(MANIFEST_FILE):
             with open(MANIFEST_FILE, "w") as f:
                 json.dump({}, f)
         self.stop_requested = False
+        self._clam_lock = threading.Lock()
         self.reload_signatures()
 
     def load_policy(self) -> dict:
@@ -73,6 +75,30 @@ class RavenWatchEngine:
         if not filepath or os.path.islink(filepath):
             return True
         real_path = os.path.realpath(filepath)
+        for self_dir in (
+            "/opt/ravenwatch",
+            "/var/lib/ravenwatch",
+            "/var/lib/suricata",
+            "/var/lib/docker",
+            "/var/lib/containerd",
+            "/var/lib/containers",
+            "/var/lib/dpkg",
+            "/var/cache",
+            "/var/log",
+            "/snap",
+            "/timeshift",
+        ):
+            sbase = os.path.realpath(self_dir)
+            if real_path == sbase or real_path.startswith(sbase + os.sep):
+                return True
+
+        # Never flag YARA signature files or ANY RavenWatch/NetGuard source, PDF manual, .deb, or staging artifact
+        lower_full = real_path.lower()
+        base_name = os.path.basename(lower_full)
+        if base_name.endswith((".yar", ".yara", "_history")):
+            return True
+        if "ravenwatch" in lower_full or "netguard" in lower_full:
+            return True
 
         if not allow_system_read:
             for prefix in PROTECTED_SYSTEM_PREFIXES:
@@ -84,7 +110,11 @@ class RavenWatchEngine:
             p = os.path.realpath(prefix)
             if real_path == p or real_path.startswith(p + os.sep):
                 return True
-
+        
+        for prefix in policy.get("whitelisted_path_prefixes", []):
+            if prefix and (filepath.startswith(prefix) or real_path.startswith(prefix)):
+                return True
+        
         for pw in pwd.getpwall():
             if 1000 <= pw.pw_uid < 60000 and os.path.isdir(pw.pw_dir):
                 for sub in policy.get("user_excluded_subpaths", []):
@@ -107,18 +137,22 @@ class RavenWatchEngine:
                 return None
 
             if self.clam_available:
-                clam_res = self.clam.scan(filepath)
-                if clam_res and filepath in clam_res:
-                    status, signature = clam_res[filepath]
-                    if status == "FOUND":
-                        return {
-                            "path": filepath,
-                            "threat": f"ClamAV:{signature}",
-                            "severity": "Critical",
-                            "confidence": "high",
-                            "auto_quarantine": bool(policy.get("auto_quarantine_clamav", True)),
-                            "sha256": self.get_sha256(filepath),
-                        }
+                try:
+                    with self._clam_lock:
+                        clam_res = self.clam.scan(filepath)
+                    if clam_res and filepath in clam_res:
+                        status, signature = clam_res[filepath]
+                        if status == "FOUND":
+                            return {
+                                "path": filepath,
+                                "threat": f"ClamAV:{signature}",
+                                "severity": "Critical",
+                                "confidence": "high",
+                                "auto_quarantine": bool(policy.get("auto_quarantine_clamav", True)),
+                                "sha256": self.get_sha256(filepath),
+                            }
+                except Exception:
+                    pass
 
             if self.rules:
                 excluded_rules = set(policy.get("excluded_yara_rules", []))
@@ -269,16 +303,43 @@ class RavenWatchEngine:
     def scan_directory(self, target_dir: str, progress_cb=None, threat_cb=None, done_cb=None):
         self.stop_requested = False
         count = 0
-        for root, dirs, files in os.walk(target_dir):
+        heavy_dir_names = {"node_modules", ".git", ".cache", ".nvm", ".cargo", "__pycache__", ".npm", ".pnpm-store", "venv", ".venv"}
+        real_target = os.path.realpath(target_dir)
+        explicit_sys_target = any(
+            real_target == p or real_target.startswith(p + os.sep)
+            for p in PROTECTED_SYSTEM_PREFIXES
+        )
+        try:
+            root_dev = os.lstat(target_dir).st_dev
+        except OSError:
+            root_dev = None
+
+        for root, dirs, files in os.walk(target_dir, followlinks=False):
             if self.stop_requested:
                 break
-            dirs[:] = [d for d in dirs if not self.is_protected_or_excluded(os.path.join(root, d))]
+            pruned = []
+            for d in dirs:
+                if d in heavy_dir_names:
+                    continue
+                full_d = os.path.join(root, d)
+                if self.is_protected_or_excluded(full_d, allow_system_read=explicit_sys_target):
+                    continue
+                if root_dev is not None:
+                    try:
+                        if os.lstat(full_d).st_dev != root_dev:
+                            continue
+                    except OSError:
+                        continue
+                pruned.append(d)
+            dirs[:] = pruned
             for fname in files:
                 if self.stop_requested:
                     break
                 fpath = os.path.join(root, fname)
+                if os.path.islink(fpath) or self.is_protected_or_excluded(fpath, allow_system_read=explicit_sys_target):
+                    continue
                 count += 1
-                if progress_cb and count % 10 == 0:
+                if progress_cb and count % 25 == 0:
                     progress_cb(fpath, count)
                 res = self.scan_file(fpath)
                 if res and res.get("threat") and threat_cb:

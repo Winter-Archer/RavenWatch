@@ -446,7 +446,15 @@ class RavenWatchWindow(Gtk.ApplicationWindow):
         thread.start()
 
     def on_quick_scan(self, button):
-        self.start_scan(os.path.expanduser("~"))
+        import pwd
+        target = os.path.expanduser("~")
+        pk_uid = os.environ.get("PKEXEC_UID") or os.environ.get("SUDO_UID")
+        if pk_uid and pk_uid.isdigit():
+            try:
+                target = pwd.getpwuid(int(pk_uid)).pw_dir
+            except KeyError:
+                pass
+        self.start_scan(target)
 
     def on_custom_scan(self, button):
         dialog = Gtk.FileDialog(title="Select Realm to Scout")
@@ -484,6 +492,8 @@ class RavenWatchWindow(Gtk.ApplicationWindow):
         lbl = Gtk.Label(label=f"[{threat_info['severity']}] {threat_info['threat']} -> {threat_info['path']}")
         lbl.set_xalign(0)
         lbl.set_hexpand(True)
+        lbl.set_selectable(True)
+        lbl.set_wrap(True)
         row.append(lbl)
         self.threats_list.append(row)
 

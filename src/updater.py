@@ -88,7 +88,11 @@ class SignatureUpdater:
                 status_callback("Updating ClamAV virus definitions...")
 
             if os.geteuid() == 0:
-                result = subprocess.run(["freshclam"], capture_output=True, text=True)
+                subprocess.run(["systemctl", "stop", "clamav-freshclam"], capture_output=True, text=True)
+                try:
+                    result = subprocess.run(["freshclam"], capture_output=True, text=True)
+                finally:
+                    subprocess.run(["systemctl", "start", "clamav-freshclam"], capture_output=True, text=True)
             elif os.path.exists("/.dockerenv"):
                 result = subprocess.run(["sudo", "-n", "freshclam"], capture_output=True, text=True)
             else:
