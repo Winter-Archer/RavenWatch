@@ -1,5 +1,8 @@
 # RavenWatch v1.0.0
 
+> **Quick Install (Ubuntu / Debian `amd64`):** Download **`ravenwatch_1.0.0_amd64.deb`** from the [Latest Release Assets](../../releases/latest) and run `sudo apt install ./ravenwatch_1.0.0_amd64.deb` (do **not** download the raw Source Code ZIP unless building from source).
+
+
 **Unified Endpoint Security, Kernel Pre-Execution Guard & Network IPS for Ubuntu / Debian Linux**
 
 RavenWatch combines real-time malware detection, kernel-level `fanotify` execution gating, persistence monitoring, and automated Suricata/`nftables` intrusion prevention into a single lightweight `.deb` package with a unified desktop control center.
